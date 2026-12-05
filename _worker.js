@@ -148,6 +148,4 @@ return json({ok:true});
 }
 return json({error:"接口不存在"},404);
 }
-return new Response("Not Found",{status:404});
-}
 export default {fetch:handle};
