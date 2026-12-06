@@ -1,4 +1,3 @@
-Worker.js
 
 const COOKIE = "wall_session";
 const SESSION_DAYS = 7;
