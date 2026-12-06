@@ -1,3 +1,4 @@
+Worker.js
 
 const COOKIE = "wall_session";
 const SESSION_DAYS = 7;
@@ -261,8 +262,10 @@ function json(data,status=200,headers={}) {
 
 function cookie(request,name) {
  const s=request.headers.get("Cookie")||"";
- const m=s.match(new RegExp("(?:^|;\\\\s*)"+name+"=([^;]*)"));
- return m?m[1]:null;
+ const item=s.split(";")
+  .map(v=>v.trim())
+  .find(v=>v.startsWith(name+"="));
+ return item?item.slice(name.length+1):null;
 }
 
 function randomToken() {
@@ -316,9 +319,8 @@ async function createSession(env,type,id,label) {
 
 function normalizeNickname(s) {
  return String(s||"").normalize("NFKC").toLowerCase()
-  .replace(/[\\s\\p{P}\\p{S}\\p{Z}\\p{Cf}]/gu,"");
+  .replace(/[\s\p{P}\p{S}\p{Z}\p{Cf}]/gu,"");
 }
-
 const forbiddenNames=[
  "帖主","墙主","校长","副校长","管理员","超级管理员",
  "版主","站长","官方账号","官方人员","校方","教务处","管理团队"
@@ -387,7 +389,7 @@ async function handle(request,env) {
 
  if(route==="posts"&&request.method==="GET"){
   const rows=await env.DB.prepare(
-   "SELECT id,nickname,category,content,created_at,likes,author_type,sort_order,"+
+"SELECT id,nickname,category,content,strftime('%Y-%m-%d %H:%M:%S',created_at,'+8 hours') AS created_at,likes,author_type,sort_order,"+
    "CASE WHEN author_type<>'owner' AND sort_order=(SELECT MIN(sort_order) FROM posts WHERE author_type<>'owner') THEN 1 ELSE 0 END AS is_top "+
    "FROM posts ORDER BY CASE WHEN author_type='owner' THEN 0 ELSE 1 END,"+
    "CASE WHEN author_type='owner' THEN created_at END DESC,"+
