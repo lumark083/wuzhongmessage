@@ -1,4 +1,7 @@
-<!DOCTYPE html>
+const COOKIE = "wall_session";
+const SESSION_DAYS = 7;
+
+const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -12,7 +15,6 @@ body{margin:0;background:#f5f5f7;color:var(--text);font-family:-apple-system,Bli
 header{background:rgba(255,255,255,.88);backdrop-filter:blur(18px);border-bottom:1px solid var(--line);padding:25px 20px 22px}
 .wrap{max-width:820px;margin:auto}
 h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.7px}
-.xmas-hat{font-size:.85em;vertical-align:middle}
 .sub{color:var(--muted);margin-top:7px;font-size:14px}
 main{max-width:820px;margin:25px auto;padding:0 16px}
 .panel,.post{background:#fff;border:1px solid #ededf0;border-radius:20px;padding:20px;margin-bottom:16px;box-shadow:0 3px 14px rgba(0,0,0,.035)}
@@ -33,27 +35,14 @@ button.bump{background:#fff4d8;color:#946200}
 .owner{border:1.5px solid #e6c77d;background:linear-gradient(145deg,#fffaf0,#fff 75%);box-shadow:0 5px 20px rgba(180,130,30,.08)}
 .owner .tag{display:inline-block;background:#fff0c9;color:#91610c;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:700}
 .comments{border-top:1px solid var(--line);margin-top:16px;padding-top:13px}
-.comment{font-size:14px;padding:10px 11px;margin:7px 0;border-radius:10px;background:#f7f7f9;overflow-wrap:anywhere}
-.comment-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px}
-.comment-text{white-space:pre-wrap;line-height:1.6}
+.comment{font-size:14px;padding:10px 11px;margin:7px 0;border-radius:10px;background:#f7f7f9;white-space:pre-wrap;overflow-wrap:anywhere}
 .owner-comment{background:#fff8e8;border:1px solid #f1dfb5;color:#684b12}
-.owner-comment .owner-comment-tag{display:inline-block;font-size:11px;color:#91610c;background:#ffedc2;border-radius:20px;padding:3px 7px;font-weight:700}
-.reply-tag{font-size:11px;color:#8a6d1f;background:#fff5d8;border-radius:6px;padding:1px 6px}
-button.reply-btn{background:transparent!important;color:var(--blue);padding:1px 5px!important;font-size:12px;font-weight:500}
-.reply-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#555;background:#eef4ff;border:1px solid #dbe7ff;border-radius:8px;padding:6px 9px;margin:10px 0 0}
-.reply-bar button{padding:2px 8px;font-size:12px}
+.owner-comment .owner-comment-tag{display:inline-block;font-size:11px;color:#91610c;background:#ffedc2;border-radius:20px;padding:3px 7px;margin-left:6px;font-weight:700}
 .hidden{display:none}
 #status{margin:10px 0;color:var(--blue);font-size:13px;min-height:18px}
 footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 .section-title{font-size:15px;font-weight:700}
 .top-note{font-size:12px;color:#946200}
-/* 圣诞下雪 */
-#snow{position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden}
-.snowflake{position:absolute;top:-24px;color:#bfdbfe;text-shadow:0 0 6px rgba(96,165,250,.85);animation-name:snowfall;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
-@keyframes snowfall{
- 0%{transform:translate3d(0,-24px,0) rotate(0deg)}
- 100%{transform:translate3d(var(--drift,0px),105vh,0) rotate(360deg)}
-}
 @media(max-width:520px){
  .panel,.post{padding:16px;border-radius:17px}
  h1{font-size:25px}
@@ -63,7 +52,7 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 </head>
 <body>
 <header><div class="wrap">
-<h1>五中留言墙 <span class="xmas-hat">🎄</span></h1>
+<h1>五中留言墙</h1>
 <div class="sub">让每一份心声，都有被看见的机会。</div>
 </div></header>
 <main>
@@ -91,7 +80,6 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 <option value="建议反馈">建议反馈</option>
 <option value="心情随笔">心情随笔</option>
 <option value="其他">其他</option>
-<option value="圣诞专区">圣诞专区 🎄</option>
 </select>
 <textarea id="content" maxlength="2000" placeholder="想说些什么？请友善表达……"></textarea>
 <button onclick="publish()">发布留言</button>
@@ -105,11 +93,8 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 </main>
 <footer>五中留言墙 · 请尊重他人，文明交流</footer>
 
-<div id="snow" aria-hidden="true"></div>
-
 <script>
 let me={type:"anonymous",label:"匿名访客"};
-let replyState={}; // { [postId]: {id, nickname} }
 const $=id=>document.getElementById(id);
 
 function msg(t){$("status").textContent=t}
@@ -212,34 +197,10 @@ async function comment(id){
  const el=$("comment-"+id);
  const content=el.value.trim();
  if(!content)return;
- const reply=replyState[id]||null;
  try{
-  await api("comments",{
-   id,content,
-   reply_to_id:reply?reply.id:null,
-   reply_to_nickname:reply?reply.nickname:null
-  });
-  el.value="";
-  delete replyState[id];
-  loadPosts();
+  await api("comments",{id,content});
+  el.value="";loadPosts();
  }catch(e){msg(e.message)}
-}
-
-function startReply(postId,commentId,nickname){
- replyState[postId]={id:commentId,nickname:nickname};
- const bar=document.getElementById("replybar-"+postId);
- if(bar){
-  bar.innerHTML='回复 <b>@'+esc(nickname)+'</b> <button type="button" class="secondary" onclick="cancelReply('+postId+')">取消</button>';
-  bar.classList.remove("hidden");
- }
- const ta=document.getElementById("comment-"+postId);
- if(ta)ta.focus();
-}
-
-function cancelReply(postId){
- delete replyState[postId];
- const bar=document.getElementById("replybar-"+postId);
- if(bar){bar.innerHTML="";bar.classList.add("hidden")}
 }
 
 function esc(s){
@@ -250,41 +211,21 @@ function esc(s){
 
 async function loadPosts(){
  try{
-  // 保存已输入的评论草稿，避免刷新丢失
-  const draft={};
-  document.querySelectorAll("textarea[id^='comment-']").forEach(t=>{
-   if(t.value)draft[t.id]=t.value;
-  });
-
   const d=await api("posts");
   $("posts").innerHTML=d.posts.map(p=>{
    const owner=p.author_type==="owner";
-   const commentsHtml=(p.comments||[]).map(c=>{
+   const ownerComments=(p.comments||[]).map(c=>{
     const isOwnerComment=c.author_type==="owner";
     return '<div class="comment '+(isOwnerComment?'owner-comment':'')+'">'+
-     '<div class="comment-head">'+
-      '<b>'+esc(c.nickname)+'</b>'+
-      (isOwnerComment?'<span class="owner-comment-tag">✦ 帖主回复</span>':'')+
-      (c.reply_to_nickname?'<span class="reply-tag">回复了 '+esc(c.reply_to_nickname)+' 的评论</span>':'')+
-      '<button class="reply-btn" data-post="'+p.id+'" data-cid="'+c.id+'" data-nick="'+esc(c.nickname)+'">回复</button>'+
-     '</div>'+
-     '<div class="comment-text">'+esc(c.content)+'</div>'+
-    '</div>';
+     '<b>'+esc(c.nickname)+'</b>'+
+     (isOwnerComment?'<span class="owner-comment-tag">✦ 帖主回复</span>':'')+
+     '：'+esc(c.content)+'</div>';
    }).join("");
-
-   const rp=replyState[p.id];
-   const replyBar='<div class="reply-bar'+(rp?'':' hidden')+'" id="replybar-'+p.id+'">'+
-    (rp?'回复 <b>@'+esc(rp.nickname)+'</b> <button type="button" class="secondary" onclick="cancelReply('+p.id+')">取消</button>':'')+
-   '</div>';
 
    const bumpButton=me.type==="owner"&&!owner
     ?(p.is_top
       ?'<button class="bump" disabled>✦ 已登顶</button>'
       :'<button class="bump" onclick="bump('+p.id+')">↑ 顶</button>')
-    :'';
-
-   const bumpInfo=(p.bump_count>0)
-    ?'<span class="top-note">帖主已顶 '+p.bump_count+' 次</span>'
     :'';
 
    return '<article class="post '+(owner?'owner':'')+'">'+
@@ -296,54 +237,282 @@ async function loadPosts(){
     '<div class="row" style="margin-top:13px">'+
     '<button class="secondary" onclick="like('+p.id+')">♥ '+p.likes+'</button>'+
     bumpButton+
-    bumpInfo+
     ((me.type==="owner"||me.type==="admin")?'<button class="danger" onclick="del('+p.id+')">删除</button>':'')+
     '</div><div class="comments"><strong>评论</strong>'+
-    commentsHtml+
-    replyBar+
+    ownerComments+
     '<textarea id="comment-'+p.id+'" maxlength="500" placeholder="写下评论……" style="min-height:55px"></textarea>'+
     '<button class="secondary" onclick="comment('+p.id+')">发送评论</button></div></article>';
   }).join("")||'<div class="panel muted">还没有留言，来发布第一条吧！</div>';
-
-  // 恢复评论草稿
-  for(const k in draft){
-   const el=document.getElementById(k);
-   if(el)el.value=draft[k];
-  }
  }catch(e){msg(e.message)}
 }
 
 updateIdentity();
 loadPosts();
-
-// 评论回复按钮事件委托
-document.addEventListener("click",function(e){
- const btn=e.target.closest("button.reply-btn");
- if(!btn)return;
- e.preventDefault();
- startReply(Number(btn.dataset.post),Number(btn.dataset.cid),btn.dataset.nick||"匿名");
-});
-
-// 圣诞下雪
-(function makeSnow(){
- const c=document.getElementById("snow");
- if(!c)return;
- const count=window.innerWidth<600?26:46;
- const frag=document.createDocumentFragment();
- for(let i=0;i<count;i++){
-  const s=document.createElement("span");
-  s.className="snowflake";
-  s.textContent="❄";
-  s.style.left=(Math.random()*100).toFixed(2)+"vw";
-  s.style.fontSize=(7+Math.random()*11).toFixed(1)+"px";
-  s.style.animationDuration=(6+Math.random()*9).toFixed(1)+"s";
-  s.style.animationDelay=(-Math.random()*12).toFixed(1)+"s";
-  s.style.opacity=(0.3+Math.random()*0.55).toFixed(2);
-  s.style.setProperty("--drift",(Math.random()*120-60).toFixed(0)+"px");
-  frag.appendChild(s);
- }
- c.appendChild(frag);
-})();
 </script>
 </body>
-</html>
+</html>`;
+
+function json(data,status=200,headers={}) {
+ return new Response(JSON.stringify(data),{
+  status,headers:{"Content-Type":"application/json;charset=UTF-8","Cache-Control":"no-store",...headers}
+ });
+}
+
+function cookie(request,name) {
+ const s=request.headers.get("Cookie")||"";
+ const item=s.split(";")
+  .map(v=>v.trim())
+  .find(v=>v.startsWith(name+"="));
+ return item?item.slice(name.length+1):null;
+}
+
+function randomToken() {
+ const a=new Uint8Array(32);
+ crypto.getRandomValues(a);
+ return Array.from(a,x=>x.toString(16).padStart(2,"0")).join("");
+}
+
+async function hash(s) {
+ const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+ return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
+}
+
+function safeEqual(a,b) {
+ if(typeof a!=="string"||typeof b!=="string")return false;
+ let diff=a.length^b.length;
+ const n=Math.max(a.length,b.length);
+ for(let i=0;i<n;i++)diff|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);
+ return diff===0;
+}
+
+function cookieHeader(value,maxAge) {
+ return COOKIE+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age="+maxAge;
+}
+
+function clearCookie() {
+ return COOKIE+"=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
+}
+
+async function body(request) {
+ try{return await request.json()}catch{return {}}
+}
+
+async function getSession(request,env) {
+ const token=cookie(request,COOKIE);
+ if(!token)return null;
+ const h=await hash(token);
+ const row=await env.DB.prepare(
+  "SELECT actor_type,actor_id,actor_label FROM sessions WHERE session_hash=? AND expires_at>datetime('now')"
+ ).bind(h).first();
+ return row||null;
+}
+
+async function createSession(env,type,id,label) {
+ const token=randomToken(),h=await hash(token);
+ await env.DB.prepare(
+  "INSERT INTO sessions(actor_type,actor_id,actor_label,session_hash,expires_at) VALUES(?,?,?,?,datetime('now','+7 days'))"
+ ).bind(type,id,label,h).run();
+ return token;
+}
+
+function normalizeNickname(s) {
+ return String(s||"").normalize("NFKC").toLowerCase()
+  .replace(/[\s\p{P}\p{S}\p{Z}\p{Cf}]/gu,"");
+}
+const forbiddenNames=[
+ "帖主","墙主","校长","副校长","管理员","超级管理员",
+ "版主","站长","官方账号","官方人员","校方","教务处","管理团队"
+];
+
+function isForbiddenNickname(name) {
+ const n=normalizeNickname(name);
+ return forbiddenNames.some(word=>n.includes(normalizeNickname(word)));
+}
+
+async function handle(request,env) {
+ const url=new URL(request.url),path=url.pathname;
+
+ if(path==="/"&&request.method==="GET")
+  return new Response(html,{headers:{"Content-Type":"text/html;charset=UTF-8","Cache-Control":"no-store"}});
+
+ if(!path.startsWith("/api/")) {
+  if(env.ASSETS)return env.ASSETS.fetch(request);
+  return new Response("Not found",{status:404});
+ }
+
+ if(request.method==="POST"){
+  const origin=request.headers.get("Origin");
+  if(origin&&origin!==url.origin)return json({error:"请求来源不合法"},403);
+ }
+
+ const route=path.slice(5);
+
+ if(route==="login"&&request.method==="POST"){
+  const b=await body(request);
+  const account=String(b.account||"").trim();
+  const nickname=String(b.nickname||"").trim().slice(0,30);
+  const password=String(b.password||"");
+
+  if(!account)return json({error:"请填写账号"},400);
+
+  const special=await env.DB.prepare(
+   "SELECT student_no,display_name,role FROM student_accounts WHERE student_no=? AND status='active' AND role IN ('owner','admin')"
+  ).bind(account).first();
+
+  let type,id,label;
+
+  if(special){
+   if(!env.ADMIN_PASSWORD||!safeEqual(password,env.ADMIN_PASSWORD))
+    return json({error:"账号或管理密码不正确"},401);
+   type=special.role;id=special.student_no;label=special.display_name;
+  }else{
+   if(password)return json({error:"普通学生请留空管理密码"},400);
+   if(!nickname)return json({error:"普通学生需要填写昵称"},400);
+   if(account.length>40)return json({error:"学号格式不正确"},400);
+   if(isForbiddenNickname(nickname))
+    return json({error:"该昵称包含特殊身份称谓，请更换昵称"},400);
+
+   type="student";id=account;label=nickname;
+  }
+
+  const token=await createSession(env,type,id,label);
+  return json({ok:true,user:{type,label}},200,{"Set-Cookie":cookieHeader(token,604800)});
+ }
+
+ if(route==="logout"&&request.method==="POST"){
+  const token=cookie(request,COOKIE);
+  if(token)await env.DB.prepare("DELETE FROM sessions WHERE session_hash=?").bind(await hash(token)).run();
+  return json({ok:true},200,{"Set-Cookie":clearCookie()});
+ }
+
+ if(route==="posts"&&request.method==="GET"){
+  const rows=await env.DB.prepare(
+"SELECT id,nickname,category,content,strftime('%Y-%m-%d %H:%M:%S',created_at,'+8 hours') AS created_at,likes,author_type,sort_order,"+
+   "CASE WHEN author_type<>'owner' AND sort_order=(SELECT MIN(sort_order) FROM posts WHERE author_type<>'owner') THEN 1 ELSE 0 END AS is_top "+
+   "FROM posts ORDER BY CASE WHEN author_type='owner' THEN 0 ELSE 1 END,"+
+   "CASE WHEN author_type='owner' THEN created_at END DESC,"+
+   "CASE WHEN author_type<>'owner' THEN sort_order END ASC,created_at DESC,id DESC LIMIT 100"
+  ).all();
+
+  const posts=[];
+  for(const p of rows.results||[]){
+   const cs=await env.DB.prepare(
+    "SELECT nickname,content,created_at,author_type FROM comments WHERE post_id=? ORDER BY created_at ASC LIMIT 50"
+   ).bind(p.id).all();
+   posts.push({...p,comments:cs.results||[]});
+  }
+  return json({posts});
+ }
+
+ const session=await getSession(request,env);
+
+ if(route==="posts"&&request.method==="POST"){
+  const b=await body(request),content=String(b.content||"").trim();
+  if(!content||content.length>2000)
+   return json({error:"留言不能为空，且不能超过2000字"},400);
+
+  const type=session?.actor_type||"anonymous";
+  const label=session?.actor_label||"匿名同学";
+
+  await env.DB.prepare(
+   "INSERT INTO posts(nickname,category,content,author_type,author_id,sort_order) "+
+   "VALUES(?,?,?,?,?,CASE WHEN ?='owner' THEN 0 ELSE (SELECT COALESCE(MIN(sort_order),0)-1 FROM posts WHERE author_type<>'owner') END)"
+  ).bind(label,String(b.category||"其他").slice(0,30),content,type,session?.actor_id||null,type).run();
+
+  return json({ok:true});
+ }
+
+ if(route==="comments"&&request.method==="POST"){
+  const b=await body(request),id=Number(b.id),content=String(b.content||"").trim();
+  if(!Number.isInteger(id)||id<1||!content||content.length>500)
+   return json({error:"评论内容不正确"},400);
+
+  const exists=await env.DB.prepare("SELECT id FROM posts WHERE id=?").bind(id).first();
+  if(!exists)return json({error:"帖子不存在"},404);
+
+  await env.DB.prepare(
+   "INSERT INTO comments(post_id,nickname,content,author_type,author_id) VALUES(?,?,?,?,?)"
+  ).bind(id,session?.actor_label||"匿名同学",content,session?.actor_type||"anonymous",session?.actor_id||null).run();
+
+  return json({ok:true});
+ }
+
+ if(route==="bump"&&request.method==="POST"){
+  if(!session||session.actor_type!=="owner")
+   return json({error:"只有帖主拥有顶帖权限"},403);
+
+  const b=await body(request),id=Number(b.id);
+  if(!Number.isInteger(id)||id<1)
+   return json({error:"帖子编号无效"},400);
+
+  const target=await env.DB.prepare(
+   "SELECT id,author_type,sort_order FROM posts WHERE id=?"
+  ).bind(id).first();
+
+  if(!target)return json({error:"帖子不存在"},404);
+  if(target.author_type==="owner")
+   return json({error:"帖主自己的帖子已经优先展示"},400);
+
+  const previous=await env.DB.prepare(
+   "SELECT id,sort_order FROM posts WHERE author_type<>'owner' AND sort_order>? ORDER BY sort_order ASC,id ASC LIMIT 1"
+  ).bind(target.sort_order).first();
+
+  if(!previous)return json({ok:true,top:true});
+
+  await env.DB.batch([
+   env.DB.prepare("UPDATE posts SET sort_order=? WHERE id=?").bind(previous.sort_order,target.id),
+   env.DB.prepare("UPDATE posts SET sort_order=? WHERE id=?").bind(target.sort_order,previous.id)
+  ]);
+
+  const first=await env.DB.prepare(
+   "SELECT id FROM posts WHERE author_type<>'owner' ORDER BY sort_order ASC,id ASC LIMIT 1"
+  ).first();
+
+  return json({ok:true,top:first?.id===id});
+ }
+
+ if(route==="like"&&request.method==="POST"){
+  const b=await body(request),id=Number(b.id);
+  if(!Number.isInteger(id)||id<1)return json({error:"帖子编号无效"},400);
+
+  const exists=await env.DB.prepare("SELECT id FROM posts WHERE id=?").bind(id).first();
+  if(!exists)return json({error:"帖子不存在"},404);
+
+  const voter=cookie(request,"wall_voter")||randomToken();
+  const vh=await hash(voter);
+
+  const result=await env.DB.prepare(
+   "INSERT OR IGNORE INTO likes(post_id,voter_hash) VALUES(?,?)"
+  ).bind(id,vh).run();
+
+  if(result.meta?.changes){
+   await env.DB.prepare("UPDATE posts SET likes=likes+1 WHERE id=?").bind(id).run();
+  }
+
+  const headers=cookie(request,"wall_voter")?{}:{"Set-Cookie":"wall_voter="+voter+"; Path=/; Secure; SameSite=Lax; Max-Age=31536000"};
+  return json({ok:true},200,headers);
+ }
+
+ if(route==="delete"&&request.method==="POST"){
+  if(!session||!["owner","admin"].includes(session.actor_type))
+   return json({error:"没有删除权限"},403);
+
+  const b=await body(request),id=Number(b.id);
+  if(!Number.isInteger(id)||id<1)return json({error:"帖子编号无效"},400);
+
+  await env.DB.prepare("DELETE FROM posts WHERE id=?").bind(id).run();
+  return json({ok:true});
+ }
+
+ return json({error:"接口不存在"},404);
+}
+
+export default {
+ async fetch(request,env) {
+  try{return await handle(request,env)}
+  catch(e){
+   console.error("Pages Worker error:",e);
+   return json({error:"服务器暂时出现问题，请稍后重试"},500);
+  }
+ }
+};
