@@ -15,6 +15,7 @@ body{margin:0;background:#f5f5f7;color:var(--text);font-family:-apple-system,Bli
 header{background:rgba(255,255,255,.88);backdrop-filter:blur(18px);border-bottom:1px solid var(--line);padding:25px 20px 22px}
 .wrap{max-width:820px;margin:auto}
 h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.7px}
+.xmas-hat{font-size:.85em;vertical-align:middle}
 .sub{color:var(--muted);margin-top:7px;font-size:14px}
 main{max-width:820px;margin:25px auto;padding:0 16px}
 .panel,.post{background:#fff;border:1px solid #ededf0;border-radius:20px;padding:20px;margin-bottom:16px;box-shadow:0 3px 14px rgba(0,0,0,.035)}
@@ -35,14 +36,26 @@ button.bump{background:#fff4d8;color:#946200}
 .owner{border:1.5px solid #e6c77d;background:linear-gradient(145deg,#fffaf0,#fff 75%);box-shadow:0 5px 20px rgba(180,130,30,.08)}
 .owner .tag{display:inline-block;background:#fff0c9;color:#91610c;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:700}
 .comments{border-top:1px solid var(--line);margin-top:16px;padding-top:13px}
-.comment{font-size:14px;padding:10px 11px;margin:7px 0;border-radius:10px;background:#f7f7f9;white-space:pre-wrap;overflow-wrap:anywhere}
+.comment{font-size:14px;padding:10px 11px;margin:7px 0;border-radius:10px;background:#f7f7f9;overflow-wrap:anywhere}
+.comment-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px}
+.comment-text{white-space:pre-wrap;line-height:1.6}
 .owner-comment{background:#fff8e8;border:1px solid #f1dfb5;color:#684b12}
-.owner-comment .owner-comment-tag{display:inline-block;font-size:11px;color:#91610c;background:#ffedc2;border-radius:20px;padding:3px 7px;margin-left:6px;font-weight:700}
+.owner-comment .owner-comment-tag{display:inline-block;font-size:11px;color:#91610c;background:#ffedc2;border-radius:20px;padding:3px 7px;font-weight:700}
+.reply-tag{font-size:11px;color:#8a6d1f;background:#fff5d8;border-radius:6px;padding:1px 6px}
+button.reply-btn{background:transparent!important;color:var(--blue);padding:1px 5px!important;font-size:12px;font-weight:500}
+.reply-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#555;background:#eef4ff;border:1px solid #dbe7ff;border-radius:8px;padding:6px 9px;margin:10px 0 0}
+.reply-bar button{padding:2px 8px;font-size:12px}
 .hidden{display:none}
 #status{margin:10px 0;color:var(--blue);font-size:13px;min-height:18px}
 footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 .section-title{font-size:15px;font-weight:700}
 .top-note{font-size:12px;color:#946200}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden}
+.snowflake{position:absolute;top:-24px;color:#bfdbfe;text-shadow:0 0 6px rgba(96,165,250,.85);animation-name:snowfall;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
+@keyframes snowfall{
+ 0%{transform:translate3d(0,-24px,0) rotate(0deg)}
+ 100%{transform:translate3d(var(--drift,0px),105vh,0) rotate(360deg)}
+}
 @media(max-width:520px){
  .panel,.post{padding:16px;border-radius:17px}
  h1{font-size:25px}
@@ -52,7 +65,7 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 </head>
 <body>
 <header><div class="wrap">
-<h1>五中留言墙</h1>
+<h1>五中留言墙 <span class="xmas-hat">🎄</span></h1>
 <div class="sub">让每一份心声，都有被看见的机会。</div>
 </div></header>
 <main>
@@ -80,6 +93,7 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 <option value="建议反馈">建议反馈</option>
 <option value="心情随笔">心情随笔</option>
 <option value="其他">其他</option>
+<option value="圣诞专区">圣诞专区 🎄</option>
 </select>
 <textarea id="content" maxlength="2000" placeholder="想说些什么？请友善表达……"></textarea>
 <button onclick="publish()">发布留言</button>
@@ -93,8 +107,11 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 </main>
 <footer>五中留言墙 · 请尊重他人，文明交流</footer>
 
+<div id="snow" aria-hidden="true"></div>
+
 <script>
 let me={type:"anonymous",label:"匿名访客"};
+let replyState={};
 const $=id=>document.getElementById(id);
 
 function msg(t){$("status").textContent=t}
@@ -197,10 +214,34 @@ async function comment(id){
  const el=$("comment-"+id);
  const content=el.value.trim();
  if(!content)return;
+ const reply=replyState[id]||null;
  try{
-  await api("comments",{id,content});
-  el.value="";loadPosts();
+  await api("comments",{
+   id,content,
+   reply_to_id:reply?reply.id:null,
+   reply_to_nickname:reply?reply.nickname:null
+  });
+  el.value="";
+  delete replyState[id];
+  loadPosts();
  }catch(e){msg(e.message)}
+}
+
+function startReply(postId,commentId,nickname){
+ replyState[postId]={id:commentId,nickname:nickname};
+ const bar=document.getElementById("replybar-"+postId);
+ if(bar){
+  bar.innerHTML='回复 <b>@'+esc(nickname)+'</b> <button type="button" class="secondary" onclick="cancelReply('+postId+')">取消</button>';
+  bar.classList.remove("hidden");
+ }
+ const ta=document.getElementById("comment-"+postId);
+ if(ta)ta.focus();
+}
+
+function cancelReply(postId){
+ delete replyState[postId];
+ const bar=document.getElementById("replybar-"+postId);
+ if(bar){bar.innerHTML="";bar.classList.add("hidden")}
 }
 
 function esc(s){
@@ -211,16 +252,34 @@ function esc(s){
 
 async function loadPosts(){
  try{
+  const draft={};
+  document.querySelectorAll("textarea[id^='comment-']").forEach(t=>{
+   if(t.value)draft[t.id]=t.value;
+  });
+
   const d=await api("posts");
   $("posts").innerHTML=d.posts.map(p=>{
    const owner=p.author_type==="owner";
-   const ownerComments=(p.comments||[]).map(c=>{
+   const isXmas=p.category==="圣诞专区";
+   const bumpCount=Number(p.bump_count||0);
+
+   const commentsHtml=(p.comments||[]).map(c=>{
     const isOwnerComment=c.author_type==="owner";
     return '<div class="comment '+(isOwnerComment?'owner-comment':'')+'">'+
-     '<b>'+esc(c.nickname)+'</b>'+
-     (isOwnerComment?'<span class="owner-comment-tag">✦ 帖主回复</span>':'')+
-     '：'+esc(c.content)+'</div>';
+     '<div class="comment-head">'+
+      '<b>'+esc(c.nickname)+'</b>'+
+      (isOwnerComment?'<span class="owner-comment-tag">✦ 帖主回复</span>':'')+
+      (c.reply_to_nickname?'<span class="reply-tag">回复了 '+esc(c.reply_to_nickname)+' 的评论</span>':'')+
+      '<button class="reply-btn" data-post="'+p.id+'" data-cid="'+c.id+'" data-nick="'+esc(c.nickname)+'">回复</button>'+
+     '</div>'+
+     '<div class="comment-text">'+esc(c.content)+'</div>'+
+    '</div>';
    }).join("");
+
+   const rp=replyState[p.id];
+   const replyBar='<div class="reply-bar'+(rp?'':' hidden')+'" id="replybar-'+p.id+'">'+
+    (rp?'回复 <b>@'+esc(rp.nickname)+'</b> <button type="button" class="secondary" onclick="cancelReply('+p.id+')">取消</button>':'')+
+   '</div>';
 
    const bumpButton=me.type==="owner"&&!owner
     ?(p.is_top
@@ -228,26 +287,63 @@ async function loadPosts(){
       :'<button class="bump" onclick="bump('+p.id+')">↑ 顶</button>')
     :'';
 
+   const bumpInfo=bumpCount>0
+    ?'<span class="top-note">✦ 帖主顶了 '+bumpCount+' 次</span>'
+    :'';
+
    return '<article class="post '+(owner?'owner':'')+'">'+
     (owner?'<span class="tag">✦ 帖主专属</span>':'')+
     '<div class="row" style="justify-content:space-between;margin-top:8px">'+
     '<strong>'+esc(p.nickname)+'</strong>'+
-    '<span class="meta">'+esc(p.category)+' · '+esc(p.created_at)+'</span></div>'+
+    '<span class="meta">'+(isXmas?'🎄 ':'')+esc(p.category)+' · '+esc(p.created_at)+'</span></div>'+
     '<div class="postbody">'+esc(p.content)+'</div>'+
     '<div class="row" style="margin-top:13px">'+
     '<button class="secondary" onclick="like('+p.id+')">♥ '+p.likes+'</button>'+
-    bumpButton+
+    bumpButton+bumpInfo+
     ((me.type==="owner"||me.type==="admin")?'<button class="danger" onclick="del('+p.id+')">删除</button>':'')+
     '</div><div class="comments"><strong>评论</strong>'+
-    ownerComments+
+    commentsHtml+
+    replyBar+
     '<textarea id="comment-'+p.id+'" maxlength="500" placeholder="写下评论……" style="min-height:55px"></textarea>'+
     '<button class="secondary" onclick="comment('+p.id+')">发送评论</button></div></article>';
   }).join("")||'<div class="panel muted">还没有留言，来发布第一条吧！</div>';
+
+  for(const k in draft){
+   const el=document.getElementById(k);
+   if(el)el.value=draft[k];
+  }
  }catch(e){msg(e.message)}
 }
 
 updateIdentity();
 loadPosts();
+
+document.addEventListener("click",function(e){
+ const btn=e.target.closest("button.reply-btn");
+ if(!btn)return;
+ e.preventDefault();
+ startReply(Number(btn.dataset.post),Number(btn.dataset.cid),btn.dataset.nick||"匿名");
+});
+
+(function makeSnow(){
+ const c=document.getElementById("snow");
+ if(!c)return;
+ const count=window.innerWidth<600?26:46;
+ const frag=document.createDocumentFragment();
+ for(let i=0;i<count;i++){
+  const s=document.createElement("span");
+  s.className="snowflake";
+  s.textContent="❄";
+  s.style.left=(Math.random()*100).toFixed(2)+"vw";
+  s.style.fontSize=(7+Math.random()*11).toFixed(1)+"px";
+  s.style.animationDuration=(6+Math.random()*9).toFixed(1)+"s";
+  s.style.animationDelay=(-Math.random()*12).toFixed(1)+"s";
+  s.style.opacity=(0.3+Math.random()*0.55).toFixed(2);
+  s.style.setProperty("--drift",(Math.random()*120-60).toFixed(0)+"px");
+  frag.appendChild(s);
+ }
+ c.appendChild(frag);
+})();
 </script>
 </body>
 </html>`;
@@ -329,6 +425,27 @@ function isForbiddenNickname(name) {
  return forbiddenNames.some(word=>n.includes(normalizeNickname(word)));
 }
 
+let schemaPromise=null;
+async function ensureSchema(env){
+ if(schemaPromise)return schemaPromise;
+ schemaPromise=(async()=>{
+  try{
+   const cols=(await env.DB.prepare("PRAGMA table_info(posts)").all()).results||[];
+   if(cols.length&&!cols.some(c=>c.name==="bump_count")){
+    await env.DB.prepare("ALTER TABLE posts ADD COLUMN bump_count INTEGER DEFAULT 0").run();
+   }
+   const ccols=(await env.DB.prepare("PRAGMA table_info(comments)").all()).results||[];
+   if(ccols.length){
+    if(!ccols.some(c=>c.name==="reply_to_id"))
+     await env.DB.prepare("ALTER TABLE comments ADD COLUMN reply_to_id INTEGER").run();
+    if(!ccols.some(c=>c.name==="reply_to_nickname"))
+     await env.DB.prepare("ALTER TABLE comments ADD COLUMN reply_to_nickname TEXT").run();
+   }
+  }catch(e){console.error("ensureSchema failed:",e)}
+ })();
+ return schemaPromise;
+}
+
 async function handle(request,env) {
  const url=new URL(request.url),path=url.pathname;
 
@@ -344,6 +461,8 @@ async function handle(request,env) {
   const origin=request.headers.get("Origin");
   if(origin&&origin!==url.origin)return json({error:"请求来源不合法"},403);
  }
+
+ await ensureSchema(env);
 
  const route=path.slice(5);
 
@@ -387,7 +506,7 @@ async function handle(request,env) {
 
  if(route==="posts"&&request.method==="GET"){
   const rows=await env.DB.prepare(
-"SELECT id,nickname,category,content,strftime('%Y-%m-%d %H:%M:%S',created_at,'+8 hours') AS created_at,likes,author_type,sort_order,"+
+"SELECT id,nickname,category,content,strftime('%Y-%m-%d %H:%M:%S',created_at,'+8 hours') AS created_at,likes,author_type,sort_order,bump_count,"+
    "CASE WHEN author_type<>'owner' AND sort_order=(SELECT MIN(sort_order) FROM posts WHERE author_type<>'owner') THEN 1 ELSE 0 END AS is_top "+
    "FROM posts ORDER BY CASE WHEN author_type='owner' THEN 0 ELSE 1 END,"+
    "CASE WHEN author_type='owner' THEN created_at END DESC,"+
@@ -397,7 +516,7 @@ async function handle(request,env) {
   const posts=[];
   for(const p of rows.results||[]){
    const cs=await env.DB.prepare(
-    "SELECT nickname,content,created_at,author_type FROM comments WHERE post_id=? ORDER BY created_at ASC LIMIT 50"
+    "SELECT id,nickname,content,created_at,author_type,reply_to_id,reply_to_nickname FROM comments WHERE post_id=? ORDER BY created_at ASC,id ASC LIMIT 50"
    ).bind(p.id).all();
    posts.push({...p,comments:cs.results||[]});
   }
@@ -430,9 +549,20 @@ async function handle(request,env) {
   const exists=await env.DB.prepare("SELECT id FROM posts WHERE id=?").bind(id).first();
   if(!exists)return json({error:"帖子不存在"},404);
 
+  let replyToId=null,replyToNick=null;
+  if(b.reply_to_id!=null&&b.reply_to_id!==""){
+   const rid=Number(b.reply_to_id);
+   if(Number.isInteger(rid)&&rid>0){
+    const rc=await env.DB.prepare(
+     "SELECT nickname FROM comments WHERE id=? AND post_id=?"
+    ).bind(rid,id).first();
+    if(rc){replyToId=rid;replyToNick=rc.nickname}
+   }
+  }
+
   await env.DB.prepare(
-   "INSERT INTO comments(post_id,nickname,content,author_type,author_id) VALUES(?,?,?,?,?)"
-  ).bind(id,session?.actor_label||"匿名同学",content,session?.actor_type||"anonymous",session?.actor_id||null).run();
+   "INSERT INTO comments(post_id,nickname,content,author_type,author_id,reply_to_id,reply_to_nickname) VALUES(?,?,?,?,?,?,?)"
+  ).bind(id,session?.actor_label||"匿名同学",content,session?.actor_type||"anonymous",session?.actor_id||null,replyToId,replyToNick).run();
 
   return json({ok:true});
  }
@@ -446,7 +576,7 @@ async function handle(request,env) {
    return json({error:"帖子编号无效"},400);
 
   const target=await env.DB.prepare(
-   "SELECT id,author_type,sort_order FROM posts WHERE id=?"
+   "SELECT id,author_type,sort_order,bump_count FROM posts WHERE id=?"
   ).bind(id).first();
 
   if(!target)return json({error:"帖子不存在"},404);
@@ -454,21 +584,23 @@ async function handle(request,env) {
    return json({error:"帖主自己的帖子已经优先展示"},400);
 
   const previous=await env.DB.prepare(
-   "SELECT id,sort_order FROM posts WHERE author_type<>'owner' AND sort_order>? ORDER BY sort_order ASC,id ASC LIMIT 1"
-  ).bind(target.sort_order).first();
+   "SELECT id,sort_order FROM posts WHERE author_type<>'owner' AND id<>? AND sort_order<? ORDER BY sort_order DESC,id DESC LIMIT 1"
+  ).bind(id,target.sort_order).first();
 
-  if(!previous)return json({ok:true,top:true});
+  if(!previous){
+   return json({ok:true,top:true,bump_count:Number(target.bump_count||0)});
+  }
 
   await env.DB.batch([
-   env.DB.prepare("UPDATE posts SET sort_order=? WHERE id=?").bind(previous.sort_order,target.id),
+   env.DB.prepare("UPDATE posts SET sort_order=?,bump_count=COALESCE(bump_count,0)+1 WHERE id=?").bind(previous.sort_order,id),
    env.DB.prepare("UPDATE posts SET sort_order=? WHERE id=?").bind(target.sort_order,previous.id)
   ]);
 
-  const first=await env.DB.prepare(
-   "SELECT id FROM posts WHERE author_type<>'owner' ORDER BY sort_order ASC,id ASC LIMIT 1"
+  const minRow=await env.DB.prepare(
+   "SELECT MIN(sort_order) AS m FROM posts WHERE author_type<>'owner'"
   ).first();
 
-  return json({ok:true,top:first?.id===id});
+  return json({ok:true,top:!!(minRow&&minRow.m===previous.sort_order),bump_count:Number(target.bump_count||0)+1});
  }
 
  if(route==="like"&&request.method==="POST"){
