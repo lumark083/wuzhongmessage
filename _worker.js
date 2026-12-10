@@ -64,6 +64,7 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 </style>
 </head>
 <body>
+<div id="deviceCheckMask" style="position:fixed;inset:0;background:#f5f5f7;display:flex;align-items:center;justify-content:center;z-index:99999;font-size:15px;color:#86868b;font-family:-apple-system,sans-serif">正在验证设备…</div>
 <header><div class="wrap">
 <h1>五中留言墙 <span class="xmas-hat">🎄</span></h1>
 <div class="sub">让每一份心声，都有被看见的机会。</div>
@@ -315,8 +316,63 @@ async function loadPosts(){
  }catch(e){msg(e.message)}
 }
 
-updateIdentity();
-loadPosts();
+async function collectDeviceInfo(){
+ const info={
+  ua:navigator.userAgent||"",
+  platform:navigator.platform||"",
+  maxTouchPoints:navigator.maxTouchPoints||0,
+  screenW:screen.width||0,
+  screenH:screen.height||0,
+  dpr:window.devicePixelRatio||1
+ };
+ if(navigator.userAgentData){
+  info.uaData={
+   platform:navigator.userAgentData.platform||"",
+   mobile:!!navigator.userAgentData.mobile,
+   brands:(navigator.userAgentData.brands||[]).map(b=>b.brand+"/"+b.version).join(",")
+  };
+  try{
+   const h=await navigator.userAgentData.getHighEntropyValues(["model","platformVersion","architecture"]);
+   info.uaData.model=h.model||"";
+   info.uaData.platformVersion=h.platformVersion||"";
+   info.uaData.architecture=h.architecture||"";
+  }catch(e){}
+ }
+ return info;
+}
+
+async function deviceCheck(){
+ const mask=document.getElementById("deviceCheckMask");
+ const ctrl=new AbortController();
+ const timer=setTimeout(()=>ctrl.abort(),5000);
+ try{
+  const info=await collectDeviceInfo();
+  const r=await fetch("/api/device-check",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   credentials:"same-origin",
+   body:JSON.stringify(info),
+   signal:ctrl.signal
+  });
+  clearTimeout(timer);
+  const d=await r.json().catch(()=>({ok:true}));
+  if(d&&d.ok===false){
+   const reason=String(d.reason||"未知设备").replace(/[<>&"]/g,"");
+   document.body.innerHTML='<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:-apple-system,sans-serif;background:#f5f5f7"><div><h1 style="font-size:22px;margin:0 0 14px;color:#1d1d1f">访问受限</h1><p style="color:#86868b;line-height:1.8;max-width:420px;margin:0 auto">当前设备（'+reason+'）暂不支持访问本留言墙。<br>请更换其他设备后再试。</p></div></div>';
+   return false;
+  }
+  if(mask)mask.remove();
+  return true;
+ }catch(e){
+  clearTimeout(timer);
+  if(mask)mask.remove();
+  return true;
+ }
+}
+
+deviceCheck().then(ok=>{
+ if(ok){updateIdentity();loadPosts();}
+});
 
 document.addEventListener("click",function(e){
  const btn=e.target.closest("button.reply-btn");
@@ -446,6 +502,34 @@ async function ensureSchema(env){
  return schemaPromise;
 }
 
+function detectBlockedDevice(info){
+ const ua=String(info&&info.ua||"");
+ const uaData=(info&&info.uaData)||{};
+ const platform=String(uaData.platform||"");
+ const pv=String(uaData.platformVersion||"");
+ const model=String(uaData.model||"");
+
+ // Windows 10 / 11
+ if(/Windows NT 10\.0/.test(ua)||platform==="Windows"){
+  if(pv){
+   const major=parseInt(pv.split(".")[0],10)||0;
+   if(major>=13)return "Windows 11";
+   if(major>=1&&major<=10)return "Windows 10";
+  }
+  // 无 Client Hints（Firefox/Safari 等）时 UA 只有 Windows NT 10.0，
+  // 无法区分 10 还是 11，这里一并拦截。
+  return "Windows 10/11";
+ }
+
+ // iPhone 17 / 18（Web 端极难拿到具体型号，此处仅尽力识别）
+ if(/^iPhone1[789],/i.test(model))return "iPhone 17/18 系列";
+
+ // 小米 17 / 18（型号字段或 MI 17/18 字样）
+ if(/^MI ?1[78](\s|$)/i.test(model))return "小米 17/18 系列";
+
+ return null;
+}
+
 async function handle(request,env) {
  const url=new URL(request.url),path=url.pathname;
 
@@ -465,6 +549,13 @@ async function handle(request,env) {
  await ensureSchema(env);
 
  const route=path.slice(5);
+
+ if(route==="device-check"&&request.method==="POST"){
+  const b=await body(request);
+  const blocked=detectBlockedDevice(b);
+  if(blocked)return json({ok:false,reason:blocked});
+  return json({ok:true});
+ }
 
  if(route==="login"&&request.method==="POST"){
   const b=await body(request);
