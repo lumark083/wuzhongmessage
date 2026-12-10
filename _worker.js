@@ -7,7 +7,7 @@ const html = `<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#f5f5f7">
-<title>五中留言墙</title>
+<title>留言墙</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:light;--blue:#0071e3;--text:#1d1d1f;--muted:#86868b;--line:#e8e8ed}
@@ -98,7 +98,7 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 </div>
 
 <header><div class="wrap">
-<h1>五中留言墙 <span class="xmas-hat">🎄</span></h1>
+<h1>留言墙 <span class="xmas-hat">🎄</span></h1>
 <div class="sub">让每一份心声，都有被看见的机会。</div>
 </div></header>
 <main>
