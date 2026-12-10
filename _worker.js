@@ -56,15 +56,47 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
  0%{transform:translate3d(0,-24px,0) rotate(0deg)}
  100%{transform:translate3d(var(--drift,0px),105vh,0) rotate(360deg)}
 }
+.notice-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:10000;padding:20px}
+.notice-modal.hidden{display:none}
+.notice-box{background:#fff;border-radius:20px;max-width:520px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.2);max-height:88vh;display:flex;flex-direction:column}
+.notice-box h2{margin:0 0 12px;font-size:19px;letter-spacing:-.3px}
+.notice-content{max-height:55vh;overflow:auto;color:#444;line-height:1.8;font-size:14px;margin-bottom:12px;padding-right:4px}
+.notice-content p{margin:0 0 10px}
+.notice-content strong{color:#1d1d1f}
+.notice-countdown{font-size:12px;color:#946200;margin-bottom:10px;min-height:16px;text-align:center}
+.notice-box .row{justify-content:flex-end}
 @media(max-width:520px){
  .panel,.post{padding:16px;border-radius:17px}
  h1{font-size:25px}
  main{margin-top:17px}
+ .notice-box{padding:20px}
 }
 </style>
 </head>
 <body>
 <div id="deviceCheckMask" style="position:fixed;inset:0;background:#f5f5f7;display:flex;align-items:center;justify-content:center;z-index:99999;font-size:15px;color:#86868b;font-family:-apple-system,sans-serif">正在验证设备…</div>
+
+<div id="noticeModal" class="notice-modal hidden">
+  <div class="notice-box">
+    <h2>📢 免责声明</h2>
+    <div class="notice-content">
+      <p><strong>免责声明</strong></p>
+      <p>该网站不属于五中！不属于任何学校！开发者非校内学生！请注意！若出现任何问题，站主和任何学校官方没有任何责任！</p>
+      <p><strong>关于审核的问题</strong></p>
+      <p>该网站已经内置违禁词检测，并且配有三个真人审核员，帖主也会时不时进行审核，无需担心不良内容出现。</p>
+      <p><strong>关于挂人的问题</strong></p>
+      <p>该网站审核可能不够及时，不能在相关内容刚出现时就删除，但任何一个有删除权限的人发现后都会第一时间删除。</p>
+      <p><strong>对用户的一些话</strong></p>
+      <p>网址可以传播，建议是私下告诉同学或者微信上讲。</p>
+    </div>
+    <div id="noticeCountdown" class="notice-countdown">请阅读 10 秒后可操作</div>
+    <div class="row">
+      <button id="noticeAckBtn" onclick="ackNotice()" disabled>不再提示</button>
+      <button id="noticeCloseBtn" class="secondary" onclick="closeNotice()" disabled>关闭</button>
+    </div>
+  </div>
+</div>
+
 <header><div class="wrap">
 <h1>五中留言墙 <span class="xmas-hat">🎄</span></h1>
 <div class="sub">让每一份心声，都有被看见的机会。</div>
@@ -113,6 +145,9 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 <script>
 let me={type:"anonymous",label:"匿名访客"};
 let replyState={};
+let noticeTimer=null;
+const NOTICE_KEY="wall_notice_ack_v1";
+const DEVICE_KEY="wall_device_id";
 const $=id=>document.getElementById(id);
 
 function msg(t){$("status").textContent=t}
@@ -370,8 +405,93 @@ async function deviceCheck(){
  }
 }
 
+function getDeviceId(){
+ let id=null;
+ try{id=localStorage.getItem(DEVICE_KEY)}catch(e){}
+ if(!id){
+  try{
+   const m=document.cookie.match(/(?:^|;\\s*)wall_device=([^;]+)/);
+   if(m)id=decodeURIComponent(m[1]);
+  }catch(e){}
+ }
+ if(!id){
+  const a=new Uint8Array(32);
+  crypto.getRandomValues(a);
+  id=Array.from(a,x=>x.toString(16).padStart(2,"0")).join("");
+ }
+ try{localStorage.setItem(DEVICE_KEY,id)}catch(e){}
+ try{
+  const exp=new Date(Date.now()+365*24*3600*1000).toUTCString();
+  const secure=location.protocol==="https:"?"; Secure":"";
+  document.cookie="wall_device="+encodeURIComponent(id)+"; Path=/; Expires="+exp+"; SameSite=Lax"+secure;
+ }catch(e){}
+ return id;
+}
+
+async function checkNotice(){
+ const m=$("noticeModal");
+ if(!m)return;
+ const deviceId=getDeviceId();
+ let acked=false;
+ try{
+  const d=await api("notice-status",{device_id:deviceId});
+  acked=!!d.acked;
+ }catch(e){
+  try{acked=localStorage.getItem(NOTICE_KEY)==="1"}catch(err){}
+ }
+ if(acked){
+  m.classList.add("hidden");
+  return;
+ }
+ m.classList.remove("hidden");
+ startNoticeCountdown();
+}
+
+function startNoticeCountdown(){
+ const closeBtn=$("noticeCloseBtn");
+ const ackBtn=$("noticeAckBtn");
+ const tip=$("noticeCountdown");
+ let remain=10;
+ closeBtn.disabled=true;
+ ackBtn.disabled=true;
+ if(tip)tip.textContent="请阅读 "+remain+" 秒后可操作";
+ if(noticeTimer){clearInterval(noticeTimer);noticeTimer=null}
+ noticeTimer=setInterval(()=>{
+  remain--;
+  if(remain<=0){
+   clearInterval(noticeTimer);noticeTimer=null;
+   closeBtn.disabled=false;
+   ackBtn.disabled=false;
+   if(tip)tip.textContent="";
+  }else{
+   if(tip)tip.textContent="请阅读 "+remain+" 秒后可操作";
+  }
+ },1000);
+}
+
+async function ackNotice(){
+ const deviceId=getDeviceId();
+ try{
+  await api("notice-ack",{device_id:deviceId});
+  try{localStorage.setItem(NOTICE_KEY,"1")}catch(e){}
+ }catch(e){}
+ const m=$("noticeModal");
+ if(m)m.classList.add("hidden");
+ if(noticeTimer){clearInterval(noticeTimer);noticeTimer=null}
+}
+
+function closeNotice(){
+ const m=$("noticeModal");
+ if(m)m.classList.add("hidden");
+ if(noticeTimer){clearInterval(noticeTimer);noticeTimer=null}
+}
+
 deviceCheck().then(ok=>{
- if(ok){updateIdentity();loadPosts();}
+ if(ok){
+  updateIdentity();
+  loadPosts();
+  checkNotice();
+ }
 });
 
 document.addEventListener("click",function(e){
@@ -497,6 +617,12 @@ async function ensureSchema(env){
     if(!ccols.some(c=>c.name==="reply_to_nickname"))
      await env.DB.prepare("ALTER TABLE comments ADD COLUMN reply_to_nickname TEXT").run();
    }
+   await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS notice_acks(" +
+    "device_hash TEXT PRIMARY KEY," +
+    "acked_at TEXT DEFAULT (datetime('now'))" +
+    ")"
+   ).run();
   }catch(e){console.error("ensureSchema failed:",e)}
  })();
  return schemaPromise;
@@ -516,8 +642,6 @@ function detectBlockedDevice(info){
    if(major>=13)return "Windows 11";
    if(major>=1&&major<=10)return "Windows 10";
   }
-  // 无 Client Hints（Firefox/Safari 等）时 UA 只有 Windows NT 10.0，
-  // 无法区分 10 还是 11，这里一并拦截。
   return "Windows 10/11";
  }
 
@@ -554,6 +678,28 @@ async function handle(request,env) {
   const b=await body(request);
   const blocked=detectBlockedDevice(b);
   if(blocked)return json({ok:false,reason:blocked});
+  return json({ok:true});
+ }
+
+ if(route==="notice-status"&&request.method==="POST"){
+  const b=await body(request);
+  const did=String(b.device_id||"");
+  if(!did)return json({acked:false});
+  const h=await hash(did);
+  const row=await env.DB.prepare(
+   "SELECT 1 AS x FROM notice_acks WHERE device_hash=?"
+  ).bind(h).first();
+  return json({acked:!!row});
+ }
+
+ if(route==="notice-ack"&&request.method==="POST"){
+  const b=await body(request);
+  const did=String(b.device_id||"");
+  if(!did)return json({error:"设备编号缺失"},400);
+  const h=await hash(did);
+  await env.DB.prepare(
+   "INSERT OR IGNORE INTO notice_acks(device_hash) VALUES(?)"
+  ).bind(h).run();
   return json({ok:true});
  }
 
