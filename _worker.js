@@ -1,13 +1,89 @@
 const COOKIE = "wall_session";
 const SESSION_DAYS = 7;
 
+const FORCE_MAINTENANCE = true;
+
+function isMaintenance(env){
+ if(FORCE_MAINTENANCE===true)return true;
+ if(FORCE_MAINTENANCE===false)return false;
+ const v=String((env&&env.MAINTENANCE)||"").toLowerCase();
+ return v==="1"||v==="true"||v==="on"||v==="yes";
+}
+
+const maintenanceHtml = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#f5f5f7">
+<title>五中留言墙 · 系统维护中</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f7;color:#1d1d1f;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:#fff;border-radius:20px;padding:32px;max-width:400px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.06)}
+h1{margin:0 0 6px;font-size:22px;letter-spacing:-.4px}
+.sub{color:#86868b;font-size:13px;line-height:1.7;margin-bottom:22px}
+input{width:100%;padding:14px;border:1px solid #dedee3;border-radius:12px;font:inherit;margin:0 0 12px;background:#fff;color:#1d1d1f;outline:none}
+input:focus{border-color:#0071e3;box-shadow:0 0 0 3px rgba(0,113,227,.1)}
+button{width:100%;border:0;border-radius:12px;padding:14px;background:#0071e3;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+#mStatus{margin-top:12px;font-size:13px;color:#c33;min-height:18px;text-align:center;line-height:1.6}
+.tip{margin-top:16px;font-size:12px;color:#a1a1a6;text-align:center;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>系统维护中</h1>
+<div class="sub">留言墙暂时关闭，仅管理员和帖主可登录访问。</div>
+<input id="mAccount" placeholder="管理员 / 帖主账号" autocomplete="username">
+<input id="mPassword" type="password" placeholder="密码" autocomplete="current-password">
+<button id="mBtn" type="button" onclick="doLogin()">登录</button>
+<div id="mStatus"></div>
+<div class="tip">普通同学请稍后再来</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+async function doLogin(){
+ const account=$("mAccount").value.trim();
+ const password=$("mPassword").value;
+ if(!account){$("mStatus").textContent="请填写账号";return}
+ if(!password){$("mStatus").textContent="请填写密码";return}
+ $("mBtn").disabled=true;
+ $("mStatus").textContent="";
+ try{
+  const r=await fetch("/api/login",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   credentials:"same-origin",
+   body:JSON.stringify({account,password})
+  });
+  const d=await r.json().catch(()=>({error:"服务器返回异常"}));
+  if(!r.ok)throw Error(d.error||"登录失败");
+  if(d.user&&(d.user.type==="owner"||d.user.type==="admin")){
+   location.reload();
+  }else{
+   $("mStatus").textContent="仅管理员和帖主可访问";
+   $("mBtn").disabled=false;
+  }
+ }catch(e){
+  $("mStatus").textContent=e.message;
+  $("mBtn").disabled=false;
+ }
+}
+$("mPassword").addEventListener("keydown",e=>{
+ if(e.key==="Enter")doLogin();
+});
+</script>
+</body>
+</html>`;
+
 const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#f5f5f7">
-<title>留言墙</title>
+<title>五中留言墙</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:light;--blue:#0071e3;--text:#1d1d1f;--muted:#86868b;--line:#e8e8ed}
@@ -98,7 +174,7 @@ footer{text-align:center;color:#a1a1a6;font-size:12px;padding:28px}
 </div>
 
 <header><div class="wrap">
-<h1>留言墙 <span class="xmas-hat">🎄</span></h1>
+<h1>五中留言墙 <span class="xmas-hat">🎄</span></h1>
 <div class="sub">让每一份心声，都有被看见的机会。</div>
 </div></header>
 <main>
@@ -486,11 +562,20 @@ function closeNotice(){
  if(noticeTimer){clearInterval(noticeTimer);noticeTimer=null}
 }
 
+async function loadMe(){
+ try{
+  const d=await api("me");
+  if(d&&d.user)me=d.user;
+ }catch(e){}
+}
+
 deviceCheck().then(ok=>{
  if(ok){
-  updateIdentity();
-  loadPosts();
-  checkNotice();
+  loadMe().then(()=>{
+   updateIdentity();
+   loadPosts();
+   checkNotice();
+  });
  }
 });
 
@@ -635,7 +720,6 @@ function detectBlockedDevice(info){
  const pv=String(uaData.platformVersion||"");
  const model=String(uaData.model||"");
 
- // Windows 10 / 11
  if(/Windows NT 10\.0/.test(ua)||platform==="Windows"){
   if(pv){
    const major=parseInt(pv.split(".")[0],10)||0;
@@ -645,10 +729,7 @@ function detectBlockedDevice(info){
   return "Windows 10/11";
  }
 
- // iPhone 17 / 18（Web 端极难拿到具体型号，此处仅尽力识别）
  if(/^iPhone1[789],/i.test(model))return "iPhone 17/18 系列";
-
- // 小米 17 / 18（型号字段或 MI 17/18 字样）
  if(/^MI ?1[78](\s|$)/i.test(model))return "小米 17/18 系列";
 
  return null;
@@ -656,9 +737,18 @@ function detectBlockedDevice(info){
 
 async function handle(request,env) {
  const url=new URL(request.url),path=url.pathname;
+ const maintenance=isMaintenance(env);
 
- if(path==="/"&&request.method==="GET")
+ // 首页：维护模式下只有管理员/帖主能看到完整页面
+ if(path==="/"&&request.method==="GET"){
+  let session=null;
+  try{session=await getSession(request,env)}catch(e){}
+  const privileged=!!(session&&(session.actor_type==="owner"||session.actor_type==="admin"));
+  if(maintenance&&!privileged){
+   return new Response(maintenanceHtml,{headers:{"Content-Type":"text/html;charset=UTF-8","Cache-Control":"no-store"}});
+  }
   return new Response(html,{headers:{"Content-Type":"text/html;charset=UTF-8","Cache-Control":"no-store"}});
+ }
 
  if(!path.startsWith("/api/")) {
   if(env.ASSETS)return env.ASSETS.fetch(request);
@@ -673,15 +763,21 @@ async function handle(request,env) {
  await ensureSchema(env);
 
  const route=path.slice(5);
+ const session=await getSession(request,env);
+ const privileged=!!(session&&(session.actor_type==="owner"||session.actor_type==="admin"));
 
+ // 设备检测：管理员/帖主直接放行
  if(route==="device-check"&&request.method==="POST"){
+  if(privileged)return json({ok:true});
   const b=await body(request);
   const blocked=detectBlockedDevice(b);
   if(blocked)return json({ok:false,reason:blocked});
   return json({ok:true});
  }
 
+ // 声明状态：管理员/帖主视为已确认，不弹声明
  if(route==="notice-status"&&request.method==="POST"){
+  if(privileged)return json({acked:true});
   const b=await body(request);
   const did=String(b.device_id||"");
   if(!did)return json({acked:false});
@@ -722,6 +818,8 @@ async function handle(request,env) {
     return json({error:"账号或管理密码不正确"},401);
    type=special.role;id=special.student_no;label=special.display_name;
   }else{
+   if(maintenance)
+    return json({error:"系统维护中，仅管理员和帖主可登录"},403);
    if(password)return json({error:"普通学生请留空管理密码"},400);
    if(!nickname)return json({error:"普通学生需要填写昵称"},400);
    if(account.length>40)return json({error:"学号格式不正确"},400);
@@ -739,6 +837,17 @@ async function handle(request,env) {
   const token=cookie(request,COOKIE);
   if(token)await env.DB.prepare("DELETE FROM sessions WHERE session_hash=?").bind(await hash(token)).run();
   return json({ok:true},200,{"Set-Cookie":clearCookie()});
+ }
+
+ // 维护模式：非管理员/帖主的后续接口全部拦截
+ if(maintenance&&!privileged){
+  return json({error:"系统维护中，请稍后再试"},403);
+ }
+
+ // 当前登录身份（刷新页面后恢复前端状态）
+ if(route==="me"&&request.method==="GET"){
+  if(session)return json({user:{type:session.actor_type,label:session.actor_label}});
+  return json({user:{type:"anonymous",label:"匿名访客"}});
  }
 
  if(route==="posts"&&request.method==="GET"){
@@ -759,8 +868,6 @@ async function handle(request,env) {
   }
   return json({posts});
  }
-
- const session=await getSession(request,env);
 
  if(route==="posts"&&request.method==="POST"){
   const b=await body(request),content=String(b.content||"").trim();
