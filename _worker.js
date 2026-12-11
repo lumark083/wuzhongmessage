@@ -29,6 +29,8 @@ button{width:100%;border:0;border-radius:12px;padding:14px;background:#0071e3;co
 button:disabled{opacity:.55;cursor:default}
 #mStatus{margin-top:12px;font-size:13px;color:#c33;min-height:18px;text-align:center;line-height:1.6}
 .tip{margin-top:16px;font-size:12px;color:#a1a1a6;text-align:center;line-height:1.7}
+.notice-link{display:inline-block;margin-top:14px;font-size:13px;color:#0071e3;text-decoration:none;line-height:1.7;text-align:center;width:100%}
+.notice-link:hover{text-decoration:underline}
 </style>
 </head>
 <body>
@@ -40,6 +42,7 @@ button:disabled{opacity:.55;cursor:default}
 <button id="mBtn" type="button" onclick="doLogin()">登录</button>
 <div id="mStatus"></div>
 <div class="tip">普通同学请稍后再来</div>
+<a class="notice-link" href="https://message-wall-baibai.pages.dev/">该网站已永久维护，具体请看此处</a>
 </div>
 <script>
 const $=id=>document.getElementById(id);
